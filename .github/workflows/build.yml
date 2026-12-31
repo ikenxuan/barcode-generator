@@ -1,0 +1,127 @@
+name: Native packages
+
+on:
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: windows-latest
+            target: x86_64-pc-windows-msvc
+            arch: x64
+          - runner: windows-latest
+            target: aarch64-pc-windows-msvc
+            arch: arm64
+          - runner: macos-latest
+            target: aarch64-apple-darwin
+            arch: arm64
+          - runner: macos-latest
+            target: x86_64-apple-darwin
+            arch: x64
+          - runner: ubuntu-24.04
+            target: x86_64-unknown-linux-gnu
+            arch: x64
+          - runner: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-gnu
+            arch: arm64
+    runs-on: ${{ matrix.runner }}
+    env:
+      TARGET: ${{ matrix.target }}
+      ARCH: ${{ matrix.arch }}
+      CARGO_INCREMENTAL: '0'
+    steps:
+      - uses: actions/checkout@v6
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.target }}
+      - name: Install Linux dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential pkg-config clang cmake libfontconfig1-dev libfreetype-dev libx11-dev libx11-xcb-dev libxcb1-dev libxcb-xkb-dev libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libvulkan-dev libssl-dev desktop-file-utils appstream squashfs-tools file curl jq zsync
+      - name: Read version
+        shell: bash
+        run: |
+          version=$(cargo run --locked --quiet -p bargen-release -- --version)
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+      - name: Build native executable
+        run: cargo build --locked --release --bin bargen --target ${{ matrix.target }}
+      - name: Windows EXE installer (Inno Setup)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $installer = "$env:RUNNER_TEMP\innosetup-7.1.1-x64.exe"
+          $tools = "$env:RUNNER_TEMP\InnoSetup"
+          Invoke-WebRequest -Uri 'https://github.com/jrsoftware/issrc/releases/download/is-7_1_1/innosetup-7.1.1-x64.exe' -OutFile $installer -MaximumRetryCount 3
+          if ((Get-FileHash -LiteralPath $installer -Algorithm SHA256).Hash -ne '8A5A6711C3766A6E5FB74F280BA0E3551E719CE94538D901FDBD1F8F9920B3F0') {
+            throw 'Inno Setup download failed SHA-256 verification.'
+          }
+          $options = '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/SP-', '/CURRENTUSER', '/PORTABLE=1', "/DIR=`"$tools`""
+          $process = Start-Process -FilePath $installer -ArgumentList $options -WindowStyle Hidden -Wait -PassThru
+          if ($process.ExitCode) { throw "Inno Setup installation failed: $($process.ExitCode)" }
+          ./packaging/windows.ps1 -Binary "target/$env:TARGET/release/bargen.exe" -Compiler "$tools\ISCC.exe"
+          if (!(Test-Path -LiteralPath "artifacts/Bargen-$env:VERSION-windows-$env:ARCH-setup.exe")) { throw 'Unexpected installer version or architecture.' }
+      - name: Verify Windows installation scopes
+        if: runner.os == 'Windows' && matrix.arch == 'x64'
+        shell: pwsh
+        timeout-minutes: 5
+        run: |
+          $installer = "artifacts/Bargen-$env:VERSION-windows-x64-setup.exe"
+          $quiet = '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART'
+          $scopes = @(
+            @{ Mode = '/CURRENTUSER'; Root = 'HKCU'; Dir = "$env:LOCALAPPDATA\Programs\Bargen"; Menu = 'Programs'; Desktop = 'DesktopDirectory' }
+            @{ Mode = '/ALLUSERS'; Root = 'HKLM'; Dir = "$env:ProgramFiles\Bargen"; Menu = 'CommonPrograms'; Desktop = 'CommonDesktopDirectory' }
+          )
+          foreach ($scope in $scopes) {
+            $key = "$($scope.Root):\Software\Microsoft\Windows\CurrentVersion\Uninstall\io.github.ikenxuan.bargen_is1"
+            $menu = Join-Path ([Environment]::GetFolderPath($scope.Menu)) '条码生成器.lnk'
+            $desktop = Join-Path ([Environment]::GetFolderPath($scope.Desktop)) '条码生成器.lnk'
+            $paths = $scope.Dir, $key, $menu, $desktop
+            foreach ($path in $paths) {
+              if (Test-Path -LiteralPath $path) { throw "Existing installation: $path" }
+            }
+            $setup = Start-Process -FilePath $installer -ArgumentList ($quiet + $scope.Mode) -WindowStyle Hidden -Wait -PassThru
+            if ($setup.ExitCode) { throw "Setup $($scope.Mode) failed: $($setup.ExitCode)" }
+            foreach ($path in $paths) {
+              if (!(Test-Path -LiteralPath $path)) { throw "Missing after install: $path" }
+            }
+            $app = Start-Process -FilePath "$($scope.Dir)\bargen.exe" -WindowStyle Hidden -PassThru
+            if (!$app.WaitForInputIdle(15000) -or $app.HasExited) { throw 'Bargen did not start before uninstall.' }
+            $uninstall = Start-Process -FilePath "$($scope.Dir)\unins000.exe" -ArgumentList $quiet -WindowStyle Hidden -Wait -PassThru
+            if ($uninstall.ExitCode) { throw "Uninstall failed: $($uninstall.ExitCode)" }
+            if (!$app.WaitForExit(5000)) { throw 'Bargen is still running after uninstall.' }
+            foreach ($path in $paths) {
+              if (Test-Path -LiteralPath $path) { throw "Left over after uninstall: $path" }
+            }
+          }
+      - name: Linux deb and AppImage
+        if: runner.os == 'Linux'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: bash packaging/linux.sh "target/$TARGET/release/bargen" "$VERSION"
+      - name: Verify Debian uninstall behavior
+        if: runner.os == 'Linux'
+        run: bash tests/deb-prerm.sh artifacts/*.deb
+      - name: macOS disk image
+        if: runner.os == 'macOS'
+        run: bash packaging/macos.sh "target/$TARGET/release/bargen" "$VERSION" "$ARCH"
+      - uses: actions/upload-artifact@v6
+        with:
+          name: packages-${{ matrix.target }}
+          path: |
+            artifacts/*-setup.exe
+            artifacts/*.dmg
+            artifacts/*.deb
+            artifacts/*.AppImage
+          if-no-files-found: error
+          compression-level: 0

@@ -1,0 +1,10 @@
+[package]
+name = "bargen-release"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+semver = "1"
+time = "0.3"
+toml_edit = "0.25"

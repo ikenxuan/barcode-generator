@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Bargen
+Name[zh_CN]=条码生成器
+Comment=Generate barcodes from spreadsheets
+Comment[zh_CN]=批量生成条码并导出为 XLSX 或 PNG
+Exec=bargen %f
+Icon=io.github.ikenxuan.bargen
+Terminal=false
+Categories=Office;Spreadsheet;
+MimeType=text/csv;application/vnd.ms-excel;application/vnd.openxmlformats-officedocument.spreadsheetml.sheet;application/vnd.oasis.opendocument.spreadsheet;
+StartupWMClass=io.github.ikenxuan.bargen
