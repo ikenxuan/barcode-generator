@@ -19,6 +19,9 @@
     </description>
     <launchable type="desktop-id">io.github.ikenxuan.bargen.desktop</launchable>
     <releases>
+      <release version="2.1.0" date="2026-12-31" type="stable">
+        <url type="details">https://github.com/ikenxuan/barcode-generator/releases/tag/v2.1.0</url>
+      </release>
       <release version="2.0.0" date="2026-10-07" type="stable">
         <url type="details">https://github.com/ikenxuan/barcode-generator/releases/tag/v2.0.0</url>
       </release>

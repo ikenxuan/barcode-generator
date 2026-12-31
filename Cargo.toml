@@ -4,7 +4,7 @@ resolver = "3"
 
 [package]
 name = "bargen"
-version = "2.0.0"
+version = "2.1.0"
 description = "批量生成条码并嵌入电子表格"
 authors = ["ikenxuan"]
 edition = "2024"

@@ -1,6 +1,6 @@
 # Changelog
 
-## 未发布
+## [2.1.0](https://github.com/ikenxuan/barcode-generator/compare/v2.0.0...v2.1.0) (2026-12-31)
 
 ### 本次更新
 
@@ -13,6 +13,10 @@
 - 修复部分 Wayland 桌面缺少标题栏的问题，支持拖动、最小化、最大化、还原和关闭窗口。
 - 修复 `sudo apt remove bargen` 后窗口仍在运行的问题。卸载会先正常关闭安装版窗口并保存偏好，超时则中止并提示重试，不影响 AppImage。
 - Linux 新增 AppImage，保留 deb。发行附件附带 SHA-256 校验和。
+
+### ♻️ 代码重构
+
+- 用 Rust 和 GPUI 重写条码生成器，改用原生安装包 ([fd0bce7](https://github.com/ikenxuan/barcode-generator/commit/fd0bce71876de3774e30bff424d2de14075d6e85))
 
 ## [2.0.0](https://github.com/ikenxuan/barcode-generator/compare/v1.1.0...v2.0.0) (2026-10-07)
 

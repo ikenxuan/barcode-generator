@@ -594,7 +594,7 @@ checksum = "a3826fb6e98ec72c0c0db8c9a40af4932d16793021027469857e84c1b50a1e8f"
 
 [[package]]
 name = "bargen"
-version = "2.0.0"
+version = "2.1.0"
 dependencies = [
  "ab_glyph",
  "async-channel",
